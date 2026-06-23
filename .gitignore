@@ -1,0 +1,10 @@
+target/
+node_modules/
+.rwa/
+cli/dist/
+*.swp
+*.swo
+.DS_Store
+*.env
+.env.local
+.env.production

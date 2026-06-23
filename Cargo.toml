@@ -1,0 +1,8 @@
+[workspace]
+members = [
+    "contracts/rwa-token",
+    "contracts/kyc-hook",
+    "contracts/investor-registry",
+    "contracts/dividend-distributor",
+]
+resolver = "2"

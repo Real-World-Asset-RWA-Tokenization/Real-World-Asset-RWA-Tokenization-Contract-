@@ -1,5 +1,5 @@
 #![no_std]
-use soroban_sdk::{contract, contractimpl, contracttype, Address, Env, IntoVal, String, Symbol};
+use soroban_sdk::{contract, contractimpl, contracttype, Address, BytesN, Env, IntoVal, String, Symbol};
 
 fn check_nonnegative_amount(amount: i128) {
     if amount < 0 {
@@ -222,6 +222,7 @@ pub struct RwaToken;
 
 #[contractimpl]
 impl RwaToken {
+    /// Initialize the RWA token with admin, name, symbol and decimals. Can only be called once.
     pub fn initialize(
         env: Env,
         admin: Address,
@@ -259,6 +260,7 @@ impl RwaToken {
 
     // --- SEP-41 Standard Interface ---
 
+    /// Return the token name.
     pub fn name(env: Env) -> String {
         env.storage()
             .instance()
@@ -266,6 +268,7 @@ impl RwaToken {
             .expect("not initialized")
     }
 
+    /// Return the token symbol.
     pub fn symbol(env: Env) -> String {
         env.storage()
             .instance()
@@ -273,6 +276,7 @@ impl RwaToken {
             .expect("not initialized")
     }
 
+    /// Return the token decimals.
     pub fn decimals(env: Env) -> u32 {
         env.storage()
             .instance()
@@ -280,10 +284,12 @@ impl RwaToken {
             .expect("not initialized")
     }
 
+    /// Return the token balance for a given address.
     pub fn balance(env: Env, id: Address) -> i128 {
         get_balance(&env, &id)
     }
 
+    /// Return the total token supply.
     pub fn total_supply(env: Env) -> i128 {
         env.storage()
             .instance()
@@ -291,6 +297,8 @@ impl RwaToken {
             .unwrap_or(0)
     }
 
+    /// Transfer `amount` from `from` to `to`. Requires sender authorization and passes all
+    /// compliance checks (pause, KYC, whitelist, transfer and holding limits).
     pub fn transfer(env: Env, from: Address, to: Address, amount: i128) {
         from.require_auth();
         check_nonnegative_amount(amount);
@@ -305,6 +313,7 @@ impl RwaToken {
         );
     }
 
+    /// Transfer `amount` from `from` to `to` using `spender`'s allowance. Requires spender auth.
     pub fn transfer_from(
         env: Env,
         spender: Address,
@@ -331,6 +340,7 @@ impl RwaToken {
         );
     }
 
+    /// Approve `to` to spend up to `amount` on behalf of `from`, valid until `expiration_ledger`.
     pub fn approve(
         env: Env,
         from: Address,
@@ -352,6 +362,8 @@ impl RwaToken {
         );
     }
 
+    /// Return the remaining allowance `spender` can spend on behalf of `owner`.
+    /// Returns 0 if the allowance has expired.
     pub fn allowance(env: Env, owner: Address, spender: Address) -> i128 {
         let a = get_allowance(&env, &owner, &spender);
         if a.expiration_ledger < env.ledger().sequence() {
@@ -360,6 +372,7 @@ impl RwaToken {
         a.amount
     }
 
+    /// Burn `amount` tokens from `from`. Requires sender auth.
     pub fn burn(env: Env, from: Address, amount: i128) {
         from.require_auth();
         check_nonnegative_amount(amount);
@@ -371,6 +384,7 @@ impl RwaToken {
         );
     }
 
+    /// Burn `amount` tokens from `from` using `spender`'s allowance. Requires spender auth.
     pub fn burn_from(env: Env, spender: Address, from: Address, amount: i128) {
         spender.require_auth();
         check_nonnegative_amount(amount);
@@ -387,6 +401,7 @@ impl RwaToken {
         );
     }
 
+    /// Mint `amount` tokens to `to`. Admin only.
     pub fn mint(env: Env, to: Address, amount: i128) {
         require_admin(&env);
         check_nonnegative_amount(amount);
@@ -401,6 +416,7 @@ impl RwaToken {
         );
     }
 
+    /// Transfer the admin role to `new_admin`. Current admin must authorize.
     pub fn set_admin(env: Env, new_admin: Address) {
         require_admin(&env);
         new_admin.require_auth();
@@ -413,6 +429,7 @@ impl RwaToken {
         );
     }
 
+    /// Return the current admin address.
     pub fn admin(env: Env) -> Address {
         env.storage()
             .instance()
@@ -422,6 +439,7 @@ impl RwaToken {
 
     // --- Compliance Extensions ---
 
+    /// Pause or unpause all token transfers. Admin only.
     pub fn set_paused(env: Env, paused: bool) {
         require_admin(&env);
         env.storage()
@@ -433,10 +451,12 @@ impl RwaToken {
         );
     }
 
+    /// Return whether the contract is currently paused.
     pub fn get_paused(env: Env) -> bool {
         is_paused(&env)
     }
 
+    /// Set the KYC hook contract address. Admin only.
     pub fn set_kyc_hook(env: Env, hook: Address) {
         require_admin(&env);
         env.storage()
@@ -448,10 +468,12 @@ impl RwaToken {
         );
     }
 
+    /// Return the KYC hook contract address, if set.
     pub fn get_kyc_hook(env: Env) -> Option<Address> {
         env.storage().instance().get(&Symbol::new(&env, "KYC_HOOK"))
     }
 
+    /// Remove the KYC hook. Admin only.
     pub fn remove_kyc_hook(env: Env) {
         require_admin(&env);
         env.storage()
@@ -463,6 +485,7 @@ impl RwaToken {
         );
     }
 
+    /// Set the investor registry contract address. Admin only.
     pub fn set_investor_registry(env: Env, registry: Address) {
         require_admin(&env);
         env.storage()
@@ -474,10 +497,12 @@ impl RwaToken {
         );
     }
 
+    /// Return the investor registry contract address, if set.
     pub fn get_investor_registry(env: Env) -> Option<Address> {
         env.storage().instance().get(&Symbol::new(&env, "INV_REG"))
     }
 
+    /// Remove the investor registry. Admin only.
     pub fn remove_investor_registry(env: Env) {
         require_admin(&env);
         env.storage()
@@ -489,6 +514,7 @@ impl RwaToken {
         );
     }
 
+    /// Set the maximum transfer amount. Admin only.
     pub fn set_transfer_limit(env: Env, limit: i128) {
         require_admin(&env);
         check_nonnegative_amount(limit);
@@ -501,10 +527,12 @@ impl RwaToken {
         );
     }
 
+    /// Return the maximum transfer amount, if set.
     pub fn get_transfer_limit(env: Env) -> Option<i128> {
         env.storage().instance().get(&Symbol::new(&env, "TX_LIMIT"))
     }
 
+    /// Remove the transfer limit. Admin only.
     pub fn remove_transfer_limit(env: Env) {
         require_admin(&env);
         env.storage()
@@ -516,6 +544,7 @@ impl RwaToken {
         );
     }
 
+    /// Set the maximum holding amount per address. Admin only.
     pub fn set_holding_limit(env: Env, limit: i128) {
         require_admin(&env);
         check_nonnegative_amount(limit);
@@ -528,10 +557,12 @@ impl RwaToken {
         );
     }
 
+    /// Return the maximum holding amount, if set.
     pub fn get_holding_limit(env: Env) -> Option<i128> {
         env.storage().instance().get(&Symbol::new(&env, "HOLD_LIMIT"))
     }
 
+    /// Remove the holding limit. Admin only.
     pub fn remove_holding_limit(env: Env) {
         require_admin(&env);
         env.storage()
@@ -545,6 +576,8 @@ impl RwaToken {
 
     // --- Mint to investor (full compliance) ---
 
+    /// Mint tokens to an investor with full compliance checks (KYC, whitelist, holding limit).
+    /// Admin only.
     pub fn mint_to_investor(env: Env, to: Address, amount: i128) {
         require_admin(&env);
         check_nonnegative_amount(amount);
@@ -563,6 +596,8 @@ impl RwaToken {
 
     // --- Dividend Distribution ---
 
+    /// Start a new dividend distribution using `token` with `amount`.
+    /// Admin only. Requires no active dividend and non-zero total supply.
     pub fn distribute_dividend(env: Env, token: Address, amount: i128) {
         require_admin(&env);
         check_nonnegative_amount(amount);
@@ -603,6 +638,8 @@ impl RwaToken {
         );
     }
 
+    /// Claim the caller's pro-rata share of the active dividend distribution.
+    /// Share = (investor_balance / total_supply_at_snapshot) * dividend_amount.
     pub fn claim_dividend(env: Env, investor: Address) {
         investor.require_auth();
         require_not_paused(&env);
@@ -664,15 +701,28 @@ impl RwaToken {
         );
     }
 
+    /// Return the active dividend distribution details, if one exists.
     pub fn get_active_dividend(env: Env) -> Option<DividendDistribution> {
         env.storage()
             .instance()
             .get(&Symbol::new(&env, "CURRENT_DIVIDEND"))
     }
 
+    /// Check whether an investor has claimed the current dividend.
     pub fn has_claimed_dividend(env: Env, investor: Address) -> bool {
         let key = DataKey::DividendClaimed(investor);
         env.storage().persistent().has(&key)
+    }
+
+    /// Upgrade the contract WASM to a new version. Admin only.
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) {
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&Symbol::new(&env, "ADMIN"))
+            .expect("not initialized");
+        admin.require_auth();
+        env.deployer().update_current_contract_wasm(new_wasm_hash);
     }
 }
 

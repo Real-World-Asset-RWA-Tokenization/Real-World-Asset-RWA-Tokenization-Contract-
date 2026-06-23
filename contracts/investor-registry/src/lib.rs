@@ -1,5 +1,5 @@
 #![no_std]
-use soroban_sdk::{contract, contractimpl, contracttype, Address, Env, Symbol, Vec};
+use soroban_sdk::{contract, contractimpl, contracttype, Address, BytesN, Env, Symbol, Vec};
 
 #[contracttype]
 pub enum DataKey {
@@ -21,6 +21,7 @@ pub struct InvestorRegistry;
 
 #[contractimpl]
 impl InvestorRegistry {
+    /// Initialize the investor registry with an admin address. Can only be called once.
     pub fn initialize(env: Env, admin: Address) {
         if env.storage().instance().has(&Symbol::new(&env, "ADMIN")) {
             panic!("already initialized");
@@ -35,6 +36,7 @@ impl InvestorRegistry {
         );
     }
 
+    /// Return the current admin address.
     pub fn admin(env: Env) -> Address {
         env.storage()
             .instance()
@@ -42,6 +44,7 @@ impl InvestorRegistry {
             .expect("not initialized")
     }
 
+    /// Transfer admin role to a new address. Both current and new admin must authorize.
     pub fn set_admin(env: Env, new_admin: Address) {
         let admin: Address = env
             .storage()
@@ -59,6 +62,7 @@ impl InvestorRegistry {
         );
     }
 
+    /// Add an investor to the whitelist with accredited status and purchase limit.
     pub fn add_investor(
         env: Env,
         investor: Address,
@@ -100,6 +104,7 @@ impl InvestorRegistry {
         );
     }
 
+    /// Remove an investor from the whitelist. Admin only.
     pub fn remove_investor(env: Env, investor: Address) {
         let admin: Address = env
             .storage()
@@ -131,6 +136,7 @@ impl InvestorRegistry {
         );
     }
 
+    /// Check whether an address is a whitelisted investor.
     pub fn is_investor(env: Env, investor: Address) -> bool {
         let info: Option<InvestorInfo> = env
             .storage()
@@ -142,6 +148,7 @@ impl InvestorRegistry {
         }
     }
 
+    /// Check whether an investor has accredited status.
     pub fn is_accredited(env: Env, investor: Address) -> bool {
         env.storage()
             .persistent()
@@ -149,6 +156,7 @@ impl InvestorRegistry {
             .unwrap_or(false)
     }
 
+    /// Update the accredited status of an investor. Admin only.
     pub fn set_accredited(env: Env, investor: Address, accredited: bool) {
         let admin: Address = env
             .storage()
@@ -177,12 +185,14 @@ impl InvestorRegistry {
         );
     }
 
+    /// Return the full investor info record, if the investor is whitelisted.
     pub fn get_investor_info(env: Env, investor: Address) -> Option<InvestorInfo> {
         env.storage()
             .persistent()
             .get(&DataKey::InvestorInfo(investor))
     }
 
+    /// Set the purchase limit for a whitelisted investor. Admin only.
     pub fn set_purchase_limit(env: Env, investor: Address, limit: i128) {
         let admin: Address = env
             .storage()
@@ -208,6 +218,7 @@ impl InvestorRegistry {
         );
     }
 
+    /// Record an investor purchase and enforce the purchase limit. Admin only.
     pub fn record_purchase(env: Env, investor: Address, amount: i128) {
         let admin: Address = env
             .storage()
@@ -236,6 +247,7 @@ impl InvestorRegistry {
             .set(&DataKey::InvestorInfo(investor.clone()), &info);
     }
 
+    /// Return the total number of whitelisted investors.
     pub fn get_investor_count(env: Env) -> u32 {
         env.storage()
             .instance()
@@ -243,6 +255,7 @@ impl InvestorRegistry {
             .unwrap_or(0)
     }
 
+    /// Add multiple investors at once. Admin only.
     pub fn batch_add_investors(
         env: Env,
         investors: Vec<Address>,
@@ -297,6 +310,17 @@ impl InvestorRegistry {
             (Symbol::new(&env, "investors_batch_added"),),
             len,
         );
+    }
+
+    /// Upgrade the contract WASM to a new version. Admin only.
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) {
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&Symbol::new(&env, "ADMIN"))
+            .expect("not initialized");
+        admin.require_auth();
+        env.deployer().update_current_contract_wasm(new_wasm_hash);
     }
 }
 

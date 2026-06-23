@@ -1,5 +1,7 @@
 #![no_std]
-use soroban_sdk::{contract, contractimpl, contracttype, Address, Env, IntoVal, Symbol, Val, Vec};
+use soroban_sdk::{
+    contract, contractimpl, contracttype, Address, BytesN, Env, IntoVal, Symbol, Val, Vec,
+};
 
 fn invoke_token_balance(env: &Env, token: &Address, addr: &Address) -> i128 {
     env.invoke_contract(
@@ -64,6 +66,7 @@ pub struct DividendDistributor;
 
 #[contractimpl]
 impl DividendDistributor {
+    /// Initialize the distributor with an admin address and the linked RWA token contract ID.
     pub fn initialize(env: Env, admin: Address, rwa_token: Address) {
         if env.storage().instance().has(&Symbol::new(&env, "ADMIN")) {
             panic!("already initialized");
@@ -84,6 +87,7 @@ impl DividendDistributor {
         );
     }
 
+    /// Return the current admin address.
     pub fn admin(env: Env) -> Address {
         env.storage()
             .instance()
@@ -91,6 +95,7 @@ impl DividendDistributor {
             .expect("not initialized")
     }
 
+    /// Transfer admin role to a new address. Both current and new admin must authorize.
     pub fn set_admin(env: Env, new_admin: Address) {
         let admin: Address = env
             .storage()
@@ -104,6 +109,8 @@ impl DividendDistributor {
             .set(&Symbol::new(&env, "ADMIN"), &new_admin);
     }
 
+    /// Create a new dividend distribution round using `dividend_token` with `total_amount`.
+    /// Returns the new round ID. Requires dividend tokens to already be present in this contract.
     pub fn create_distribution(
         env: Env,
         dividend_token: Address,
@@ -170,6 +177,8 @@ impl DividendDistributor {
         next_id
     }
 
+    /// Claim a pro-rata dividend share for `claimant` from the given distribution round.
+    /// The share is calculated as `(claimant_balance / total_supply_at_snapshot) * total_amount`.
     pub fn claim_dividend(env: Env, round_id: u32, claimant: Address) -> i128 {
         claimant.require_auth();
 
@@ -239,24 +248,28 @@ impl DividendDistributor {
         share
     }
 
+    /// Return the details of a distribution round, if it exists.
     pub fn get_round(env: Env, round_id: u32) -> Option<DistributionRound> {
         env.storage()
             .persistent()
             .get(&DataKey::DistributionRound(round_id))
     }
 
+    /// Return the claim info for a specific claimant in a round, if they have claimed.
     pub fn get_claim(env: Env, round_id: u32, claimant: Address) -> Option<ClaimInfo> {
         env.storage()
             .persistent()
             .get(&DataKey::Claimed(round_id, claimant))
     }
 
+    /// Check whether a claimant has already claimed in a specific round.
     pub fn has_claimed(env: Env, round_id: u32, claimant: Address) -> bool {
         env.storage()
             .persistent()
             .has(&DataKey::Claimed(round_id, claimant))
     }
 
+    /// Force-close a distribution round, preventing further claims. Admin only.
     pub fn close_round(env: Env, round_id: u32) {
         let admin: Address = env
             .storage()
@@ -285,6 +298,8 @@ impl DividendDistributor {
         );
     }
 
+    /// Withdraw unclaimed dividend funds from a closed round to a recipient. Admin only.
+    /// Returns the amount withdrawn.
     pub fn withdraw_unclaimed(env: Env, round_id: u32, to: Address) -> i128 {
         let admin: Address = env
             .storage()
@@ -326,6 +341,17 @@ impl DividendDistributor {
         );
 
         amount
+    }
+
+    /// Upgrade the contract WASM to a new version. Admin only.
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) {
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&Symbol::new(&env, "ADMIN"))
+            .expect("not initialized");
+        admin.require_auth();
+        env.deployer().update_current_contract_wasm(new_wasm_hash);
     }
 }
 

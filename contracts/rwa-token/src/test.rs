@@ -1,4 +1,5 @@
 #![cfg(test)]
+#![allow(deprecated)]
 use super::*;
 use soroban_sdk::testutils::{Address as _, Ledger};
 use soroban_sdk::{token, Env, String};
@@ -181,7 +182,7 @@ fn test_set_admin() {
 
 #[test]
 fn test_pause() {
-    let (env, contract_id, _admin, user) = setup();
+    let (env, contract_id, _admin, _user) = setup();
     let client = RwaTokenClient::new(&env, &contract_id);
 
     client.set_paused(&true);
@@ -344,4 +345,149 @@ fn test_allowance_zero_by_default() {
     let spender = Address::generate(&env);
 
     assert_eq!(client.allowance(&user, &spender), 0);
+}
+
+mod integration_tests {
+    extern crate std;
+
+    use super::*;
+    use kyc_hook::{KycHook, KycHookClient};
+    use investor_registry::{InvestorRegistry, InvestorRegistryClient};
+
+    fn full_setup() -> (Env, RwaTokenClient<'static>, Address, Address, Address, Address) {
+        let env = Env::default();
+        env.mock_all_auths();
+
+        let admin = Address::generate(&env);
+        let investor = Address::generate(&env);
+        let recipient = Address::generate(&env);
+
+        let kyc_id = env.register_contract(None, KycHook);
+        let kyc = KycHookClient::new(&env, &kyc_id);
+        kyc.initialize(&admin);
+
+        let reg_id = env.register_contract(None, InvestorRegistry);
+        let reg = InvestorRegistryClient::new(&env, &reg_id);
+        reg.initialize(&admin);
+
+        let token_id = env.register_contract(None, RwaToken);
+        let token = RwaTokenClient::new(&env, &token_id);
+        token.initialize(
+            &admin,
+            &String::from_str(&env, "Integration Test Token"),
+            &String::from_str(&env, "INT"),
+            &18_u32,
+        );
+
+        token.set_kyc_hook(&kyc_id);
+        token.set_investor_registry(&reg_id);
+        token.set_transfer_limit(&1000000_i128);
+        token.set_holding_limit(&500000_i128);
+
+        let current = env.ledger().sequence();
+        kyc.approve(&investor, &1_u32, &(current + 10000));
+        kyc.approve(&recipient, &1_u32, &(current + 10000));
+
+        reg.add_investor(&investor, &true, &500000_i128);
+        reg.add_investor(&recipient, &true, &500000_i128);
+
+        (env, token, token_id, admin, investor, recipient)
+    }
+
+    #[test]
+    fn test_full_compliance_pipeline() {
+        let (_env, token, _token_id, _admin, investor, recipient) = full_setup();
+
+        token.mint_to_investor(&investor, &10000_i128);
+        assert_eq!(token.balance(&investor), 10000);
+        assert_eq!(token.total_supply(), 10000);
+
+        token.transfer(&investor, &recipient, &3000_i128);
+        assert_eq!(token.balance(&investor), 7000);
+        assert_eq!(token.balance(&recipient), 3000);
+
+        token.burn(&investor, &1000_i128);
+        assert_eq!(token.balance(&investor), 6000);
+        assert_eq!(token.total_supply(), 9000);
+    }
+
+    #[test]
+    fn test_dividend_with_compliance() {
+        let (env, token, token_id, admin, investor, recipient) = full_setup();
+
+        token.mint_to_investor(&investor, &6000_i128);
+        token.mint_to_investor(&recipient, &4000_i128);
+        assert_eq!(token.total_supply(), 10000);
+
+        let dividend_token_id = env.register_stellar_asset_contract(admin.clone());
+        let dividend_admin =
+            token::StellarAssetClient::new(&env, &dividend_token_id);
+        let dividend_client = token::TokenClient::new(&env, &dividend_token_id);
+        dividend_admin.mint(&admin, &5000_i128);
+        dividend_client.transfer(&admin, &token_id, &5000_i128);
+
+        token.distribute_dividend(&dividend_token_id, &5000_i128);
+        let active = token.get_active_dividend();
+        assert!(active.is_some());
+        assert_eq!(active.unwrap().original_amount, 5000);
+
+        token.claim_dividend(&investor);
+        assert_eq!(dividend_client.balance(&investor), 3000);
+
+        token.claim_dividend(&recipient);
+        assert_eq!(dividend_client.balance(&recipient), 2000);
+
+        assert!(token.get_active_dividend().is_none());
+        assert!(token.has_claimed_dividend(&investor));
+    }
+
+    #[test]
+    #[should_panic(expected = "KYC check failed")]
+    fn test_kyc_rejection() {
+        let env = Env::default();
+        env.mock_all_auths();
+
+        let admin = Address::generate(&env);
+        let unapproved = Address::generate(&env);
+
+        let kyc_id = env.register_contract(None, KycHook);
+        let kyc = KycHookClient::new(&env, &kyc_id);
+        kyc.initialize(&admin);
+
+        let token_id = env.register_contract(None, RwaToken);
+        let token = RwaTokenClient::new(&env, &token_id);
+        token.initialize(
+            &admin,
+            &String::from_str(&env, "T"),
+            &String::from_str(&env, "T"),
+            &18_u32,
+        );
+        token.set_kyc_hook(&kyc_id);
+
+        token.mint(&admin, &1000_i128);
+        token.transfer(&admin, &unapproved, &100_i128);
+    }
+
+    #[test]
+    #[should_panic(expected = "holding limit exceeded")]
+    fn test_holding_limit_enforced() {
+        let env = Env::default();
+        env.mock_all_auths();
+
+        let admin = Address::generate(&env);
+        let user = Address::generate(&env);
+
+        let token_id = env.register_contract(None, RwaToken);
+        let token = RwaTokenClient::new(&env, &token_id);
+        token.initialize(
+            &admin,
+            &String::from_str(&env, "T"),
+            &String::from_str(&env, "T"),
+            &18_u32,
+        );
+
+        token.set_holding_limit(&500_i128);
+        token.mint(&admin, &1000_i128);
+        token.transfer(&admin, &user, &600_i128);
+    }
 }

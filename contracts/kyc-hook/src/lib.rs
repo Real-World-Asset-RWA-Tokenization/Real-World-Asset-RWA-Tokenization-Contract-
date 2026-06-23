@@ -1,5 +1,5 @@
 #![no_std]
-use soroban_sdk::{contract, contractimpl, contracttype, Address, Env, Symbol, Vec};
+use soroban_sdk::{contract, contractimpl, contracttype, Address, BytesN, Env, Symbol, Vec};
 
 #[contracttype]
 pub enum DataKey {
@@ -20,6 +20,7 @@ pub struct KycHook;
 
 #[contractimpl]
 impl KycHook {
+    /// Initialize the KYC hook contract with an admin address. Can only be called once.
     pub fn initialize(env: Env, admin: Address) {
         if env.storage().instance().has(&Symbol::new(&env, "ADMIN")) {
             panic!("already initialized");
@@ -34,6 +35,7 @@ impl KycHook {
         );
     }
 
+    /// Return the current admin address.
     pub fn admin(env: Env) -> Address {
         env.storage()
             .instance()
@@ -41,6 +43,7 @@ impl KycHook {
             .expect("not initialized")
     }
 
+    /// Transfer the admin role to a new address. Both current and new admin must authorize.
     pub fn set_admin(env: Env, new_admin: Address) {
         let admin: Address = env
             .storage()
@@ -58,6 +61,8 @@ impl KycHook {
         );
     }
 
+    /// Approve KYC for an investor with a given level and expiry ledger.
+    /// Use `expiry_ledger = 0` for no expiry.
     pub fn approve(env: Env, investor: Address, level: u32, expiry_ledger: u32) {
         let admin: Address = env
             .storage()
@@ -85,6 +90,7 @@ impl KycHook {
         );
     }
 
+    /// Revoke KYC approval for an investor. Admin only.
     pub fn revoke(env: Env, investor: Address) {
         let admin: Address = env
             .storage()
@@ -106,6 +112,8 @@ impl KycHook {
         );
     }
 
+    /// Check whether an investor has a valid (approved and not expired) KYC status.
+    /// Returns false if no record exists, revoked, or past the expiry ledger.
     pub fn check_kyc(env: Env, investor: Address) -> bool {
         let record: Option<KycRecord> = env
             .storage()
@@ -125,6 +133,7 @@ impl KycHook {
         }
     }
 
+    /// Return the KYC level for an investor (0 if not approved).
     pub fn get_kyc_level(env: Env, investor: Address) -> u32 {
         env.storage()
             .persistent()
@@ -132,12 +141,14 @@ impl KycHook {
             .unwrap_or(0)
     }
 
+    /// Return the full KYC record for an investor, if one exists.
     pub fn get_kyc_record(env: Env, investor: Address) -> Option<KycRecord> {
         env.storage()
             .persistent()
             .get(&DataKey::KycStatus(investor))
     }
 
+    /// Approve KYC for multiple investors at once. Admin only.
     pub fn batch_approve(
         env: Env,
         investors: Vec<Address>,
@@ -171,6 +182,17 @@ impl KycHook {
             (Symbol::new(&env, "kyc_batch_approved"),),
             (investors.len(), level),
         );
+    }
+
+    /// Upgrade the contract WASM to a new version. Admin only.
+    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>) {
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&Symbol::new(&env, "ADMIN"))
+            .expect("not initialized");
+        admin.require_auth();
+        env.deployer().update_current_contract_wasm(new_wasm_hash);
     }
 }
 

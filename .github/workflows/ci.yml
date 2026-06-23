@@ -35,12 +35,16 @@ jobs:
         with:
           node-version: 20
           cache: npm
+          cache: npm
           cache-dependency-path: cli/package-lock.json
-      - run: npm ci
+      - run: npm install
       - run: npm run build
   shellcheck:
     name: ShellCheck
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck scripts/rwa-cli.sh
+      - uses: ludeeus/action-shellcheck@master
+        with:
+          scandir: scripts
+          severity: style

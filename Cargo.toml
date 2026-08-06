@@ -15,7 +15,7 @@ repository = "https://github.com/Real-World-Asset-RWA-Tokenization/Real-World-As
 rust-version = "1.97.1"
 
 [workspace.dependencies]
-soroban-sdk = "21.0.1"
+soroban-sdk = "27.0.4"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

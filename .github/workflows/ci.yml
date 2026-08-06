@@ -4,47 +4,130 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+permissions:
+  contents: read
 
 jobs:
   contracts:
-    name: Contracts
+    name: Contracts (fmt, clippy, test, coverage, wasm, docs)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
+
+      - name: Install Rust toolchain (pinned in rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@master
         with:
-          target: wasm32-unknown-unknown
-      - run: cargo check --workspace
-      - run: cargo test --workspace
+          # Keep in sync with rust-toolchain.toml so components/targets land on
+          # the same toolchain the build uses (a @stable rev would install them
+          # on a different toolchain and the wasm/coverage steps would fail).
+          toolchain: '1.97.1'
+          components: clippy, rustfmt, llvm-tools-preview
+          targets: wasm32v1-none
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      - name: Lint (clippy, warnings denied)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run unit & integration tests
+        run: cargo test --workspace
+
+      - name: Verify test snapshots did not drift
+        run: git diff --exit-code -- 'contracts/**/test_snapshots/**'
+
+      - name: Build release WASM (Soroban wasm32v1-none target)
+        run: cargo build --workspace --release --target wasm32v1-none
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+
+      - name: 'Test coverage (threshold: 85% lines)'
+        run: cargo llvm-cov --workspace --fail-under-lines 85
+
+      - name: Build docs (warnings denied)
+        run: cargo doc --workspace --no-deps
         env:
-          RUST_BACKTRACE: 1
-      - run: cargo doc --workspace --no-deps
+          RUSTDOCFLAGS: -D warnings
+
   cli:
-    name: CLI
+    name: CLI (typecheck, lint, format, test, coverage, build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: cli
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-          cache: npm
+          node-version: 22
           cache: npm
           cache-dependency-path: cli/package-lock.json
-      - run: npm install
-      - run: npm run build
+
+      - name: Install dependencies (locked)
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Build
+        run: npm run build
+
+      - name: Run tests
+        run: npm test
+
+      - name: 'Coverage (threshold: 80%)'
+        run: npm run coverage
+
+  bash-cli:
+    name: Bash CLI (unit tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run bash CLI unit tests
+        run: ./scripts/test-rwa-cli.sh
+
   shellcheck:
     name: ShellCheck
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: ludeeus/action-shellcheck@master
+      - name: Run ShellCheck
+        uses: ludeeus/action-shellcheck@2.0.0
         with:
           scandir: scripts
           severity: style
+
+  docker:
+    name: Docker image build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the RWA CLI image
+        run: docker build -t rwa-cli:ci .

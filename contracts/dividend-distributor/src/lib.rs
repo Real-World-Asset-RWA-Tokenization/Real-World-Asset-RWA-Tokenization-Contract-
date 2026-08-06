@@ -19,13 +19,7 @@ fn invoke_token_total_supply(env: &Env, token: &Address) -> i128 {
     )
 }
 
-fn invoke_token_transfer(
-    env: &Env,
-    token: &Address,
-    from: &Address,
-    to: &Address,
-    amount: &i128,
-) {
+fn invoke_token_transfer(env: &Env, token: &Address, from: &Address, to: &Address, amount: &i128) {
     env.invoke_contract::<()>(
         token,
         &Symbol::new(env, "transfer"),
@@ -81,10 +75,8 @@ impl DividendDistributor {
         env.storage()
             .instance()
             .set(&Symbol::new(&env, "NEXT_ROUND_ID"), &1_u32);
-        env.events().publish(
-            (Symbol::new(&env, "initialize"),),
-            (admin, rwa_token),
-        );
+        env.events()
+            .publish((Symbol::new(&env, "initialize"),), (admin, rwa_token));
     }
 
     /// Return the current admin address.
@@ -107,15 +99,13 @@ impl DividendDistributor {
         env.storage()
             .instance()
             .set(&Symbol::new(&env, "ADMIN"), &new_admin);
+        env.events()
+            .publish((Symbol::new(&env, "set_admin"),), new_admin);
     }
 
     /// Create a new dividend distribution round using `dividend_token` with `total_amount`.
     /// Returns the new round ID. Requires dividend tokens to already be present in this contract.
-    pub fn create_distribution(
-        env: Env,
-        dividend_token: Address,
-        total_amount: i128,
-    ) -> u32 {
+    pub fn create_distribution(env: Env, dividend_token: Address, total_amount: i128) -> u32 {
         let admin: Address = env
             .storage()
             .instance()
@@ -226,11 +216,12 @@ impl DividendDistributor {
             amount: share,
             claimed_ledger: env.ledger().sequence(),
         };
-        env.storage()
-            .persistent()
-            .set(&claimed_key, &claim);
+        env.storage().persistent().set(&claimed_key, &claim);
 
-        round.remaining_amount = round.remaining_amount.checked_sub(share).expect("dividend subtraction underflow");
+        round.remaining_amount = round
+            .remaining_amount
+            .checked_sub(share)
+            .expect("dividend subtraction underflow");
         round.claimed_count += 1;
 
         if round.remaining_amount == 0 {

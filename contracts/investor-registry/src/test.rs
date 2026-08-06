@@ -101,7 +101,12 @@ fn test_batch_add_investors() {
     let investor2 = Address::generate(&env);
     let investor3 = Address::generate(&env);
 
-    let investors = vec![&env, investor1.clone(), investor2.clone(), investor3.clone()];
+    let investors = vec![
+        &env,
+        investor1.clone(),
+        investor2.clone(),
+        investor3.clone(),
+    ];
     let accredited = vec![&env, true, false, true];
     let limits = vec![&env, 100000_i128, 50000_i128, 200000_i128];
 
@@ -129,4 +134,36 @@ fn test_record_purchase_exceeds_limit() {
     let client = InvestorRegistryClient::new(&env, &contract_id);
     client.add_investor(&investor, &true, &500_i128);
     client.record_purchase(&investor, &600_i128);
+}
+
+#[test]
+fn test_get_investor_count() {
+    let (env, contract_id, _admin, investor) = setup();
+    let client = InvestorRegistryClient::new(&env, &contract_id);
+    assert_eq!(client.get_investor_count(), 0);
+
+    client.add_investor(&investor, &true, &0_i128);
+    assert_eq!(client.get_investor_count(), 1);
+
+    client.remove_investor(&investor);
+    assert_eq!(client.get_investor_count(), 0);
+}
+
+#[test]
+fn test_batch_add_defaults_for_missing_fields() {
+    let (env, contract_id, _admin, investor1) = setup();
+    let client = InvestorRegistryClient::new(&env, &contract_id);
+    let investor2 = Address::generate(&env);
+
+    // No accredited/limits vectors -> defaults to false / 0.
+    let investors = vec![&env, investor1.clone(), investor2.clone()];
+    let empty_bools = vec![&env];
+    let empty_limits = vec![&env];
+    client.batch_add_investors(&investors, &empty_bools, &empty_limits);
+
+    assert!(client.is_investor(&investor1));
+    assert!(!client.is_accredited(&investor2));
+    let info = client.get_investor_info(&investor2).unwrap();
+    assert_eq!(info.purchase_limit, 0);
+    assert_eq!(client.get_investor_count(), 2);
 }

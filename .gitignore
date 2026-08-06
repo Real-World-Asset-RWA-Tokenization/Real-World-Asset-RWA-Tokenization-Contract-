@@ -2,6 +2,8 @@ target/
 node_modules/
 .rwa/
 cli/dist/
+cli/coverage/
+cli/lcov.info
 *.swp
 *.swo
 .DS_Store

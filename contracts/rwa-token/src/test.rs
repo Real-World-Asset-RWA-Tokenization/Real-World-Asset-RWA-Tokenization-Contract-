@@ -46,7 +46,7 @@ fn test_initialize() {
     assert_eq!(client.decimals(), 18_u32);
     assert_eq!(client.admin(), admin);
     assert_eq!(client.total_supply(), 0);
-    assert_eq!(client.get_paused(), false);
+    assert!(!client.get_paused());
 }
 
 #[test]
@@ -186,10 +186,10 @@ fn test_pause() {
     let client = RwaTokenClient::new(&env, &contract_id);
 
     client.set_paused(&true);
-    assert_eq!(client.get_paused(), true);
+    assert!(client.get_paused());
 
     client.set_paused(&false);
-    assert_eq!(client.get_paused(), false);
+    assert!(!client.get_paused());
 }
 
 #[test]
@@ -307,8 +307,7 @@ fn test_dividend_distribution() {
     client.mint(&user2, &400_i128);
 
     let dividend_token_id = env.register_stellar_asset_contract(admin.clone());
-    let dividend_admin_client =
-        token::StellarAssetClient::new(&env, &dividend_token_id);
+    let dividend_admin_client = token::StellarAssetClient::new(&env, &dividend_token_id);
     let dividend_client = token::TokenClient::new(&env, &dividend_token_id);
 
     dividend_admin_client.mint(&admin, &1000_i128);
@@ -351,10 +350,17 @@ mod integration_tests {
     extern crate std;
 
     use super::*;
-    use kyc_hook::{KycHook, KycHookClient};
     use investor_registry::{InvestorRegistry, InvestorRegistryClient};
+    use kyc_hook::{KycHook, KycHookClient};
 
-    fn full_setup() -> (Env, RwaTokenClient<'static>, Address, Address, Address, Address) {
+    fn full_setup() -> (
+        Env,
+        RwaTokenClient<'static>,
+        Address,
+        Address,
+        Address,
+        Address,
+    ) {
         let env = Env::default();
         env.mock_all_auths();
 
@@ -420,8 +426,7 @@ mod integration_tests {
         assert_eq!(token.total_supply(), 10000);
 
         let dividend_token_id = env.register_stellar_asset_contract(admin.clone());
-        let dividend_admin =
-            token::StellarAssetClient::new(&env, &dividend_token_id);
+        let dividend_admin = token::StellarAssetClient::new(&env, &dividend_token_id);
         let dividend_client = token::TokenClient::new(&env, &dividend_token_id);
         dividend_admin.mint(&admin, &5000_i128);
         dividend_client.transfer(&admin, &token_id, &5000_i128);

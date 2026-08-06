@@ -29,10 +29,8 @@ impl KycHook {
         env.storage()
             .instance()
             .set(&Symbol::new(&env, "ADMIN"), &admin);
-        env.events().publish(
-            (Symbol::new(&env, "initialize"),),
-            admin,
-        );
+        env.events()
+            .publish((Symbol::new(&env, "initialize"),), admin);
     }
 
     /// Return the current admin address.
@@ -55,10 +53,8 @@ impl KycHook {
         env.storage()
             .instance()
             .set(&Symbol::new(&env, "ADMIN"), &new_admin);
-        env.events().publish(
-            (Symbol::new(&env, "set_admin"),),
-            new_admin,
-        );
+        env.events()
+            .publish((Symbol::new(&env, "set_admin"),), new_admin);
     }
 
     /// Approve KYC for an investor with a given level and expiry ledger.
@@ -106,10 +102,8 @@ impl KycHook {
             .persistent()
             .remove(&DataKey::KycLevel(investor.clone()));
 
-        env.events().publish(
-            (Symbol::new(&env, "kyc_revoked"), investor.clone()),
-            (),
-        );
+        env.events()
+            .publish((Symbol::new(&env, "kyc_revoked"), investor.clone()), ());
     }
 
     /// Check whether an investor has a valid (approved and not expired) KYC status.
@@ -149,12 +143,7 @@ impl KycHook {
     }
 
     /// Approve KYC for multiple investors at once. Admin only.
-    pub fn batch_approve(
-        env: Env,
-        investors: Vec<Address>,
-        level: u32,
-        expiry_ledger: u32,
-    ) {
+    pub fn batch_approve(env: Env, investors: Vec<Address>, level: u32, expiry_ledger: u32) {
         let admin: Address = env
             .storage()
             .instance()

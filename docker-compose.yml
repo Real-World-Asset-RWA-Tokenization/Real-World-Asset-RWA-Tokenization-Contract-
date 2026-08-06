@@ -1,0 +1,34 @@
+services:
+  # Local Soroban sandbox (standalone network with Soroban RPC on :8000/rpc).
+  soroban-local:
+    # Pinned by digest for reproducibility. This image runs soroban-rpc 27.1.1
+    # / protocol 27 (verified against stellar-cli 27.1.0 + wasm32v1-none builds).
+    # To update: `docker pull stellar/quickstart:latest` then pin the new digest
+    # from `docker inspect --format '{{index .RepoDigests 0}}' stellar/quickstart:latest`.
+    image: stellar/quickstart@sha256:ccb7e1a24c1d0878be4163836c863960445ffa670c382bdb39d4996f05c30130
+    command: --local --enable-soroban-rpc
+    ports:
+      - "8000:8000"
+    volumes:
+      - soroban-data:/opt/stellar
+
+  # Optional: run the RWA CLI inside a container against the local sandbox.
+  #   docker compose --profile cli run --rm rwa-cli status
+  rwa-cli:
+    build: .
+    image: rwa-cli:latest
+    environment:
+      STELLAR_SECRET_KEY: ${STELLAR_SECRET_KEY:-}
+      SOROBAN_NETWORK: local
+      SOROBAN_RPC_URL: http://host.docker.internal:8000/rpc
+    volumes:
+      - rwa-config:/app/.rwa
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - soroban-local
+    profiles: ["cli"]
+
+volumes:
+  soroban-data:
+  rwa-config:

@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-RWA_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-RWA_CONFIG_DIR="$RWA_ROOT/.rwa"
+if [ -z "${RWA_ROOT:-}" ]; then
+  RWA_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+fi
+RWA_CONFIG_DIR="${RWA_CONFIG_DIR:-$RWA_ROOT/.rwa}"
+
+# Load .env if present (exported vars; the file itself is git-ignored).
+if [ -f "$RWA_ROOT/.env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "$RWA_ROOT/.env"
+  set +a
+fi
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -34,6 +44,11 @@ Environment variables:
   SOROBAN_RPC_URL      Soroban RPC URL (default: testnet)
   SOROBAN_NETWORK      Network: testnet | mainnet | local (default: testnet)
 
+Requirements:
+  - stellar-cli (v22+; formerly soroban-cli): https://github.com/stellar/stellar-cli
+  - node (for key derivation) and jq
+  - cargo + rustup target wasm32v1-none (only when building WASM locally)
+
 Examples:
   rwa deploy --name "US Treasury Bond Token" --symbol "TBILL" --decimals 6
   rwa configure --transfer-limit 1000000 --holding-limit 50000000
@@ -43,10 +58,18 @@ Examples:
 EOF
 }
 
-require_soroban() {
-  if ! command -v soroban &>/dev/null; then
-    echo -e "${RED}Error: 'soroban' CLI not found.${NC}"
-    echo "Install: cargo install soroban-cli"
+require_stellar() {
+  if ! command -v stellar &>/dev/null; then
+    echo -e "${RED}Error: 'stellar' CLI not found.${NC}"
+    echo "Install the stellar-cli (v22+): https://github.com/stellar/stellar-cli"
+    exit 1
+  fi
+}
+
+require_node() {
+  if ! command -v node &>/dev/null; then
+    echo -e "${RED}Error: 'node' not found (needed for key derivation).${NC}"
+    echo "Install Node.js 18+: https://nodejs.org"
     exit 1
   fi
 }
@@ -58,6 +81,15 @@ require_secret() {
     echo "Or prepend to command: STELLAR_SECRET_KEY=S... rwa ..."
     exit 1
   fi
+}
+
+# Derive the public key for the configured secret key in pure JS (RFC 8032 +
+# StrKey). Never passes the secret through the process list.
+admin_address() {
+  require_node
+  require_secret
+  STELLAR_SECRET_KEY="$STELLAR_SECRET_KEY" \
+    node "$RWA_ROOT/scripts/derive-address.mjs"
 }
 
 get_network_config() {
@@ -72,7 +104,8 @@ get_network_config() {
       PASSPHRASE="Public Global Stellar Network ; September 2015"
       ;;
     local)
-      RPC_URL="${SOROBAN_RPC_URL:-http://localhost:8000}"
+      # The quickstart sandbox serves JSON-RPC at /rpc on port 8000.
+      RPC_URL="${SOROBAN_RPC_URL:-http://localhost:8000/rpc}"
       PASSPHRASE="Standalone Network ; February 2017"
       ;;
     *)
@@ -87,9 +120,9 @@ invoke() {
   local func="$2"
   shift 2
 
-  soroban contract invoke \
+  stellar contract invoke \
     --id "$contract_id" \
-    --source "$STELLAR_SECRET_KEY" \
+    --source-account "$STELLAR_SECRET_KEY" \
     --rpc-url "$RPC_URL" \
     --network-passphrase "$PASSPHRASE" \
     -- "$func" "$@"
@@ -103,26 +136,66 @@ load_deployment() {
     exit 1
   fi
   RWA_TOKEN_ID=$(jq -r '.contracts.rwa_token // empty' "$config_file")
-  KYC_HOOK_ID=$(jq -r '.contracts.kyc_hook // empty' "$config_file")
   REGISTRY_ID=$(jq -r '.contracts.investor_registry // empty' "$config_file")
-  DIVIDEND_ID=$(jq -r '.contracts.dividend_distributor // empty' "$config_file")
 }
 
 # ===== COMMANDS =====
 
 cmd_deploy() {
-  require_soroban
+  require_stellar
   require_secret
   get_network_config
 
-  local token_name="${1:-Real World Asset Token}"
-  local token_symbol="${2:-RWA}"
-  local decimals="${3:-18}"
+  local token_name="Real World Asset Token"
+  local token_symbol="RWA"
+  local decimals="18"
 
-  echo -e "${BLUE}Building contracts...${NC}"
-  cargo build --target wasm32-unknown-unknown --release --manifest-path "$RWA_ROOT/Cargo.toml" 2>&1 | tail -5
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --name)
+        shift
+        if [ $# -eq 0 ]; then
+          echo -e "${RED}Error: --name requires a value${NC}"
+          exit 1
+        fi
+        token_name="$1"
+        ;;
+      --symbol)
+        shift
+        if [ $# -eq 0 ]; then
+          echo -e "${RED}Error: --symbol requires a value${NC}"
+          exit 1
+        fi
+        token_symbol="$1"
+        ;;
+      --decimals)
+        shift
+        if [ $# -eq 0 ]; then
+          echo -e "${RED}Error: --decimals requires a value${NC}"
+          exit 1
+        fi
+        decimals="$1"
+        ;;
+      *)
+        echo -e "${RED}Unknown option: $1${NC}"
+        exit 1
+        ;;
+    esac
+    # Guard: an arm may have consumed all remaining args (e.g. `investors --add
+    # G... --accredited true`); shifting at $#==0 would abort under `set -e`.
+    if [ $# -gt 0 ]; then
+      shift
+    fi
+  done
 
-  WASM_DIR="$RWA_ROOT/target/wasm32-unknown-unknown/release"
+  if command -v cargo >/dev/null 2>&1; then
+    echo -e "${BLUE}Building contracts (wasm32v1-none)...${NC}"
+    cargo build --target wasm32v1-none --release --manifest-path "$RWA_ROOT/Cargo.toml" 2>&1 | tail -5
+  else
+    echo -e "${YELLOW}cargo not found; using prebuilt WASM from the image.${NC}"
+  fi
+
+  WASM_DIR="$RWA_ROOT/target/wasm32v1-none/release"
   CONTRACTS=("rwa_token" "kyc_hook" "investor_registry" "dividend_distributor")
   declare -A DEPLOYED
 
@@ -133,9 +206,9 @@ cmd_deploy() {
       continue
     fi
     echo -e "${BLUE}Deploying $contract...${NC}"
-    CONTRACT_ID=$(soroban contract deploy \
+    CONTRACT_ID=$(stellar contract deploy \
       --wasm "$WASM" \
-      --source "$STELLAR_SECRET_KEY" \
+      --source-account "$STELLAR_SECRET_KEY" \
       --rpc-url "$RPC_URL" \
       --network-passphrase "$PASSPHRASE")
     DEPLOYED[$contract]="$CONTRACT_ID"
@@ -149,7 +222,7 @@ cmd_deploy() {
 
   echo -e "${BLUE}Initializing RWA token...${NC}"
   invoke "${DEPLOYED['rwa_token']}" initialize \
-    --admin "$(soroban keys address)" \
+    --admin "$(admin_address)" \
     --name "$token_name" \
     --symbol "$token_symbol" \
     --decimals "$decimals"
@@ -157,19 +230,19 @@ cmd_deploy() {
   if [ -n "${DEPLOYED['kyc_hook']:-}" ]; then
     echo -e "${BLUE}Initializing KYC hook...${NC}"
     invoke "${DEPLOYED['kyc_hook']}" initialize \
-      --admin "$(soroban keys address)"
+      --admin "$(admin_address)"
   fi
 
   if [ -n "${DEPLOYED['investor_registry']:-}" ]; then
     echo -e "${BLUE}Initializing investor registry...${NC}"
     invoke "${DEPLOYED['investor_registry']}" initialize \
-      --admin "$(soroban keys address)"
+      --admin "$(admin_address)"
   fi
 
   if [ -n "${DEPLOYED['dividend_distributor']:-}" ]; then
     echo -e "${BLUE}Initializing dividend distributor...${NC}"
     invoke "${DEPLOYED['dividend_distributor']}" initialize \
-      --admin "$(soroban keys address)" \
+      --admin "$(admin_address)" \
       --rwa-token "${DEPLOYED['rwa_token']}"
   fi
 
@@ -250,7 +323,11 @@ cmd_configure() {
         exit 1
         ;;
     esac
-    shift
+    # Guard: an arm may have consumed all remaining args (e.g. `investors --add
+    # G... --accredited true`); shifting at $#==0 would abort under `set -e`.
+    if [ $# -gt 0 ]; then
+      shift
+    fi
   done
   echo -e "${GREEN}Configuration complete.${NC}"
 }
@@ -269,12 +346,43 @@ cmd_investors() {
     case "$1" in
       --add)
         shift
+        if [ $# -eq 0 ]; then
+          echo -e "${RED}Error: --add requires an address${NC}"
+          exit 1
+        fi
         local addr="$1"
         shift
-        local accredited="${1:-false}"
-        shift
-        local limit="${1:-0}"
-        echo "Adding investor $addr..."
+        local accredited="false"
+        local limit="0"
+        while [ $# -gt 0 ]; do
+          case "$1" in
+            --accredited)
+              shift
+              if [ $# -gt 0 ]; then
+                accredited="$1"
+              else
+                echo -e "${RED}Error: --accredited requires a value${NC}"
+                exit 1
+              fi
+              ;;
+            --purchase-limit)
+              shift
+              if [ $# -gt 0 ]; then
+                limit="$1"
+              else
+                echo -e "${RED}Error: --purchase-limit requires a value${NC}"
+                exit 1
+              fi
+              ;;
+            *)
+              break
+              ;;
+          esac
+          if [ $# -gt 0 ]; then
+            shift
+          fi
+        done
+        echo "Adding investor $addr (accredited=$accredited, purchase-limit=$limit)..."
         invoke "$REGISTRY_ID" add_investor \
           --investor "$addr" \
           --accredited "$accredited" \
@@ -298,9 +406,9 @@ cmd_investors() {
         echo "Batch adding investors from $file..."
         while IFS=, read -r addr accredited limit; do
           invoke "$REGISTRY_ID" add_investor \
-            --investor "$(echo $addr | tr -d ' ')" \
-            --accredited "$(echo $accredited | tr -d ' ')" \
-            --purchase-limit "$(echo $limit | tr -d ' ')"
+            --investor "$addr" \
+            --accredited "$accredited" \
+            --purchase-limit "$limit"
           echo "  Added: $addr"
         done < <(tail -n +2 "$file")
         echo -e "${GREEN}Batch import complete.${NC}"
@@ -310,7 +418,11 @@ cmd_investors() {
         exit 1
         ;;
     esac
-    shift
+    # Guard: an arm may have consumed all remaining args (e.g. `investors --add
+    # G... --accredited true`); shifting at $#==0 would abort under `set -e`.
+    if [ $# -gt 0 ]; then
+      shift
+    fi
   done
 }
 
@@ -340,11 +452,19 @@ cmd_dividends() {
     case "$1" in
       --distribute)
         shift
-        local amount="$1"
+        local amount="${1:-}"
+        if [ -z "$amount" ]; then
+          echo -e "${RED}Error: --distribute requires an amount. Usage: --distribute <amount> --token <address>${NC}"
+          exit 1
+        fi
         shift
-        local token_addr="${1:-}"
+        local token_addr=""
+        if [ "${1:-}" = "--token" ]; then
+          shift
+        fi
+        token_addr="${1:-}"
         if [ -z "$token_addr" ]; then
-          echo -e "${RED}Error: dividend token address required. Usage: --distribute <amount> <token-address>${NC}"
+          echo -e "${RED}Error: dividend token address required. Usage: --distribute <amount> --token <address>${NC}"
           exit 1
         fi
         echo "Distributing $amount dividends..."
@@ -368,7 +488,11 @@ cmd_dividends() {
         exit 1
         ;;
     esac
-    shift
+    # Guard: an arm may have consumed all remaining args (e.g. `investors --add
+    # G... --accredited true`); shifting at $#==0 would abort under `set -e`.
+    if [ $# -gt 0 ]; then
+      shift
+    fi
   done
 }
 

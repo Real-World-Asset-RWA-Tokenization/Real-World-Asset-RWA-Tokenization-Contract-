@@ -1,13 +1,15 @@
 #!/usr/bin/env node
-const path = require('path');
-const fs = require('fs');
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const distPath = path.join(__dirname, '..', 'dist', 'index.js');
-const srcPath = path.join(__dirname, '..', 'src', 'index.ts');
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const distPath = join(__dirname, '..', 'dist', 'index.js');
+const srcPath = join(__dirname, '..', 'src', 'index.ts');
 
-if (fs.existsSync(distPath)) {
-  require(distPath);
-} else if (fs.existsSync(srcPath)) {
+if (existsSync(distPath)) {
+  await import(distPath);
+} else if (existsSync(srcPath)) {
   console.warn('CLI not built. Run `npm run build` first, or use `npm run dev`.\n');
   process.exit(1);
 } else {

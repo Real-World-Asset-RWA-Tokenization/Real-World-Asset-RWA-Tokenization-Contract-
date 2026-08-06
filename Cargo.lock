@@ -354,7 +354,7 @@ dependencies = [
 
 [[package]]
 name = "dividend-distributor"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "rwa-token",
  "soroban-sdk",
@@ -642,7 +642,7 @@ checksum = "8e04e2fd2b8188ea827b32ef11de88377086d690286ab35747ef7f9bf3ccb590"
 
 [[package]]
 name = "investor-registry"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "soroban-sdk",
 ]
@@ -696,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "kyc-hook"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "soroban-sdk",
 ]
@@ -963,7 +963,7 @@ checksum = "b39cdef0fa800fc44525c84ccb54a029961a8215f9619753635a9c0d2538d46d"
 
 [[package]]
 name = "rwa-token"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "investor-registry",
  "kyc-hook",

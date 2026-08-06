@@ -1,5 +1,7 @@
 #![no_std]
-use soroban_sdk::{contract, contractimpl, contracttype, Address, BytesN, Env, IntoVal, String, Symbol};
+use soroban_sdk::{
+    contract, contractimpl, contracttype, Address, BytesN, Env, IntoVal, String, Symbol,
+};
 
 fn check_nonnegative_amount(amount: i128) {
     if amount < 0 {
@@ -91,8 +93,7 @@ fn check_kyc(env: &Env, addr: &Address) {
 }
 
 fn check_investor(env: &Env, addr: &Address) {
-    let registry: Option<Address> =
-        env.storage().instance().get(&Symbol::new(env, "INV_REG"));
+    let registry: Option<Address> = env.storage().instance().get(&Symbol::new(env, "INV_REG"));
     if let Some(reg) = registry {
         if !invoke_investor_check(env, &reg, addr) {
             panic!("not whitelisted");
@@ -101,10 +102,7 @@ fn check_investor(env: &Env, addr: &Address) {
 }
 
 fn check_transfer_limits(env: &Env, amount: i128) {
-    let limit: Option<i128> = env
-        .storage()
-        .instance()
-        .get(&Symbol::new(env, "TX_LIMIT"));
+    let limit: Option<i128> = env.storage().instance().get(&Symbol::new(env, "TX_LIMIT"));
     if let Some(l) = limit {
         if amount > l {
             panic!("transfer exceeds limit");
@@ -223,13 +221,7 @@ pub struct RwaToken;
 #[contractimpl]
 impl RwaToken {
     /// Initialize the RWA token with admin, name, symbol and decimals. Can only be called once.
-    pub fn initialize(
-        env: Env,
-        admin: Address,
-        name: String,
-        symbol: String,
-        decimals: u32,
-    ) {
+    pub fn initialize(env: Env, admin: Address, name: String, symbol: String, decimals: u32) {
         if env.storage().instance().has(&Symbol::new(&env, "ADMIN")) {
             panic!("already initialized");
         }
@@ -314,13 +306,7 @@ impl RwaToken {
     }
 
     /// Transfer `amount` from `from` to `to` using `spender`'s allowance. Requires spender auth.
-    pub fn transfer_from(
-        env: Env,
-        spender: Address,
-        from: Address,
-        to: Address,
-        amount: i128,
-    ) {
+    pub fn transfer_from(env: Env, spender: Address, from: Address, to: Address, amount: i128) {
         spender.require_auth();
         check_nonnegative_amount(amount);
         if amount == 0 {
@@ -341,13 +327,7 @@ impl RwaToken {
     }
 
     /// Approve `to` to spend up to `amount` on behalf of `from`, valid until `expiration_ledger`.
-    pub fn approve(
-        env: Env,
-        from: Address,
-        to: Address,
-        amount: i128,
-        expiration_ledger: u32,
-    ) {
+    pub fn approve(env: Env, from: Address, to: Address, amount: i128, expiration_ledger: u32) {
         from.require_auth();
         check_nonnegative_amount(amount);
         let key = DataKey::Allowance(from.clone(), to.clone());
@@ -378,10 +358,8 @@ impl RwaToken {
         check_nonnegative_amount(amount);
         require_not_paused(&env);
         do_burn(&env, &from, amount);
-        env.events().publish(
-            (Symbol::new(&env, "burn"), from.clone()),
-            amount,
-        );
+        env.events()
+            .publish((Symbol::new(&env, "burn"), from.clone()), amount);
     }
 
     /// Burn `amount` tokens from `from` using `spender`'s allowance. Requires spender auth.
@@ -410,10 +388,8 @@ impl RwaToken {
         }
         do_compliance_checks(&env, &to, &to, amount);
         do_mint(&env, &to, amount);
-        env.events().publish(
-            (Symbol::new(&env, "mint"), to.clone()),
-            amount,
-        );
+        env.events()
+            .publish((Symbol::new(&env, "mint"), to.clone()), amount);
     }
 
     /// Transfer the admin role to `new_admin`. Current admin must authorize.
@@ -423,10 +399,8 @@ impl RwaToken {
         env.storage()
             .instance()
             .set(&Symbol::new(&env, "ADMIN"), &new_admin);
-        env.events().publish(
-            (Symbol::new(&env, "set_admin"),),
-            new_admin,
-        );
+        env.events()
+            .publish((Symbol::new(&env, "set_admin"),), new_admin);
     }
 
     /// Return the current admin address.
@@ -445,10 +419,8 @@ impl RwaToken {
         env.storage()
             .instance()
             .set(&Symbol::new(&env, "PAUSED"), &paused);
-        env.events().publish(
-            (Symbol::new(&env, "set_paused"),),
-            paused,
-        );
+        env.events()
+            .publish((Symbol::new(&env, "set_paused"),), paused);
     }
 
     /// Return whether the contract is currently paused.
@@ -462,10 +434,8 @@ impl RwaToken {
         env.storage()
             .instance()
             .set(&Symbol::new(&env, "KYC_HOOK"), &hook);
-        env.events().publish(
-            (Symbol::new(&env, "set_kyc_hook"),),
-            hook,
-        );
+        env.events()
+            .publish((Symbol::new(&env, "set_kyc_hook"),), hook);
     }
 
     /// Return the KYC hook contract address, if set.
@@ -479,10 +449,8 @@ impl RwaToken {
         env.storage()
             .instance()
             .remove(&Symbol::new(&env, "KYC_HOOK"));
-        env.events().publish(
-            (Symbol::new(&env, "remove_kyc_hook"),),
-            (),
-        );
+        env.events()
+            .publish((Symbol::new(&env, "remove_kyc_hook"),), ());
     }
 
     /// Set the investor registry contract address. Admin only.
@@ -491,10 +459,8 @@ impl RwaToken {
         env.storage()
             .instance()
             .set(&Symbol::new(&env, "INV_REG"), &registry);
-        env.events().publish(
-            (Symbol::new(&env, "set_investor_registry"),),
-            registry,
-        );
+        env.events()
+            .publish((Symbol::new(&env, "set_investor_registry"),), registry);
     }
 
     /// Return the investor registry contract address, if set.
@@ -508,10 +474,8 @@ impl RwaToken {
         env.storage()
             .instance()
             .remove(&Symbol::new(&env, "INV_REG"));
-        env.events().publish(
-            (Symbol::new(&env, "remove_investor_registry"),),
-            (),
-        );
+        env.events()
+            .publish((Symbol::new(&env, "remove_investor_registry"),), ());
     }
 
     /// Set the maximum transfer amount. Admin only.
@@ -521,10 +485,8 @@ impl RwaToken {
         env.storage()
             .instance()
             .set(&Symbol::new(&env, "TX_LIMIT"), &limit);
-        env.events().publish(
-            (Symbol::new(&env, "set_transfer_limit"),),
-            limit,
-        );
+        env.events()
+            .publish((Symbol::new(&env, "set_transfer_limit"),), limit);
     }
 
     /// Return the maximum transfer amount, if set.
@@ -538,10 +500,8 @@ impl RwaToken {
         env.storage()
             .instance()
             .remove(&Symbol::new(&env, "TX_LIMIT"));
-        env.events().publish(
-            (Symbol::new(&env, "remove_transfer_limit"),),
-            (),
-        );
+        env.events()
+            .publish((Symbol::new(&env, "remove_transfer_limit"),), ());
     }
 
     /// Set the maximum holding amount per address. Admin only.
@@ -551,15 +511,15 @@ impl RwaToken {
         env.storage()
             .instance()
             .set(&Symbol::new(&env, "HOLD_LIMIT"), &limit);
-        env.events().publish(
-            (Symbol::new(&env, "set_holding_limit"),),
-            limit,
-        );
+        env.events()
+            .publish((Symbol::new(&env, "set_holding_limit"),), limit);
     }
 
     /// Return the maximum holding amount, if set.
     pub fn get_holding_limit(env: Env) -> Option<i128> {
-        env.storage().instance().get(&Symbol::new(&env, "HOLD_LIMIT"))
+        env.storage()
+            .instance()
+            .get(&Symbol::new(&env, "HOLD_LIMIT"))
     }
 
     /// Remove the holding limit. Admin only.
@@ -568,10 +528,8 @@ impl RwaToken {
         env.storage()
             .instance()
             .remove(&Symbol::new(&env, "HOLD_LIMIT"));
-        env.events().publish(
-            (Symbol::new(&env, "remove_holding_limit"),),
-            (),
-        );
+        env.events()
+            .publish((Symbol::new(&env, "remove_holding_limit"),), ());
     }
 
     // --- Mint to investor (full compliance) ---
@@ -588,10 +546,8 @@ impl RwaToken {
         check_investor(&env, &to);
         check_holding_limit(&env, &to, amount);
         do_mint(&env, &to, amount);
-        env.events().publish(
-            (Symbol::new(&env, "mint_to_investor"), to.clone()),
-            amount,
-        );
+        env.events()
+            .publish((Symbol::new(&env, "mint_to_investor"), to.clone()), amount);
     }
 
     // --- Dividend Distribution ---
@@ -683,7 +639,7 @@ impl RwaToken {
         let token_addr = dist.token.clone();
         let mut updated = dist.clone();
         updated.claimed_count += 1;
-        updated.remaining_amount = updated.remaining_amount - share;
+        updated.remaining_amount -= share;
 
         if updated.remaining_amount == 0 {
             env.storage()

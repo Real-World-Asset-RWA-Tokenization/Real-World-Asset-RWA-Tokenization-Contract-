@@ -30,10 +30,8 @@ impl InvestorRegistry {
         env.storage()
             .instance()
             .set(&Symbol::new(&env, "ADMIN"), &admin);
-        env.events().publish(
-            (Symbol::new(&env, "initialize"),),
-            admin,
-        );
+        env.events()
+            .publish((Symbol::new(&env, "initialize"),), admin);
     }
 
     /// Return the current admin address.
@@ -56,19 +54,12 @@ impl InvestorRegistry {
         env.storage()
             .instance()
             .set(&Symbol::new(&env, "ADMIN"), &new_admin);
-        env.events().publish(
-            (Symbol::new(&env, "set_admin"),),
-            new_admin,
-        );
+        env.events()
+            .publish((Symbol::new(&env, "set_admin"),), new_admin);
     }
 
     /// Add an investor to the whitelist with accredited status and purchase limit.
-    pub fn add_investor(
-        env: Env,
-        investor: Address,
-        accredited: bool,
-        purchase_limit: i128,
-    ) {
+    pub fn add_investor(env: Env, investor: Address, accredited: bool, purchase_limit: i128) {
         let admin: Address = env
             .storage()
             .instance()
@@ -90,7 +81,8 @@ impl InvestorRegistry {
             .persistent()
             .set(&DataKey::AccreditedStatus(investor.clone()), &accredited);
 
-        let count: u32 = env.storage()
+        let count: u32 = env
+            .storage()
             .instance()
             .get(&Symbol::new(&env, "INVESTOR_COUNT"))
             .unwrap_or(0);
@@ -120,7 +112,8 @@ impl InvestorRegistry {
             .persistent()
             .remove(&DataKey::AccreditedStatus(investor.clone()));
 
-        let count: u32 = env.storage()
+        let count: u32 = env
+            .storage()
             .instance()
             .get(&Symbol::new(&env, "INVESTOR_COUNT"))
             .unwrap_or(0);
@@ -180,7 +173,10 @@ impl InvestorRegistry {
             .set(&DataKey::AccreditedStatus(investor.clone()), &accredited);
 
         env.events().publish(
-            (Symbol::new(&env, "accredited_status_changed"), investor.clone()),
+            (
+                Symbol::new(&env, "accredited_status_changed"),
+                investor.clone(),
+            ),
             accredited,
         );
     }
@@ -213,7 +209,10 @@ impl InvestorRegistry {
             .set(&DataKey::InvestorInfo(investor.clone()), &info);
 
         env.events().publish(
-            (Symbol::new(&env, "purchase_limit_changed"), investor.clone()),
+            (
+                Symbol::new(&env, "purchase_limit_changed"),
+                investor.clone(),
+            ),
             limit,
         );
     }
@@ -233,10 +232,7 @@ impl InvestorRegistry {
             .get(&DataKey::InvestorInfo(investor.clone()))
             .expect("investor not found");
 
-        info.total_purchased = info
-            .total_purchased
-            .checked_add(amount)
-            .expect("overflow");
+        info.total_purchased = info.total_purchased.checked_add(amount).expect("overflow");
 
         if info.purchase_limit > 0 && info.total_purchased > info.purchase_limit {
             panic!("purchase limit exceeded");
@@ -245,6 +241,11 @@ impl InvestorRegistry {
         env.storage()
             .persistent()
             .set(&DataKey::InvestorInfo(investor.clone()), &info);
+
+        env.events().publish(
+            (Symbol::new(&env, "purchase_recorded"), investor.clone()),
+            amount,
+        );
     }
 
     /// Return the total number of whitelisted investors.
@@ -298,7 +299,8 @@ impl InvestorRegistry {
                 .set(&DataKey::AccreditedStatus(investor.clone()), &is_accredited);
         }
 
-        let count: u32 = env.storage()
+        let count: u32 = env
+            .storage()
             .instance()
             .get(&Symbol::new(&env, "INVESTOR_COUNT"))
             .unwrap_or(0);
@@ -306,10 +308,8 @@ impl InvestorRegistry {
             .instance()
             .set(&Symbol::new(&env, "INVESTOR_COUNT"), &(count + len));
 
-        env.events().publish(
-            (Symbol::new(&env, "investors_batch_added"),),
-            len,
-        );
+        env.events()
+            .publish((Symbol::new(&env, "investors_batch_added"),), len);
     }
 
     /// Upgrade the contract WASM to a new version. Admin only.

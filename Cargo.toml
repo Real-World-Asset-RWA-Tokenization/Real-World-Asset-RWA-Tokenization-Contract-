@@ -6,3 +6,26 @@ members = [
     "contracts/dividend-distributor",
 ]
 resolver = "2"
+
+[workspace.package]
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/Real-World-Asset-RWA-Tokenization/Real-World-Asset-RWA-Tokenization-Contract-"
+rust-version = "1.97.1"
+
+[workspace.dependencies]
+soroban-sdk = "21.0.1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# Soroban-recommended release profile for compact, hardened WASM artifacts.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+overflow-checks = true
+panic = "abort"
+strip = "symbols"
+debug = false

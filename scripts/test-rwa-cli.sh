@@ -38,6 +38,14 @@ load_deployment() {
   REGISTRY_ID="CREGISTRY"
 }
 
+# Materialize dummy WASM artifacts so cmd_deploy's deploy loop finds all four
+# contracts in a fresh checkout (CI has no prebuilt WASM).
+export RWA_WASM_DIR="$TEST_CONFIG_DIR/wasm"
+mkdir -p "$RWA_WASM_DIR"
+for c in rwa_token kyc_hook investor_registry dividend_distributor; do
+  : > "$RWA_WASM_DIR/$c.wasm"
+done
+
 PASS=0
 FAIL=0
 

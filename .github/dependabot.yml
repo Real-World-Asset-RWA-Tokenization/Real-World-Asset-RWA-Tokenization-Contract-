@@ -5,12 +5,21 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # Soroban major releases are protocol-breaking and need manual migration
+      # (contracts are written against the 21.x API).
+      - dependency-name: "soroban-sdk"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /cli
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # TypeScript 6/7 (the native-port line) is toolchain-breaking.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /

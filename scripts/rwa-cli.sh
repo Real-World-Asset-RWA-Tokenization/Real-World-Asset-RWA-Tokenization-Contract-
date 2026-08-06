@@ -195,7 +195,10 @@ cmd_deploy() {
     echo -e "${YELLOW}cargo not found; using prebuilt WASM from the image.${NC}"
   fi
 
-  WASM_DIR="$RWA_ROOT/target/wasm32v1-none/release"
+  # Overridable so prebuilt artifacts can be pointed at (e.g. in the Docker
+  # image) and so tests can run hermetically without a local build.
+  WASM_DIR="${RWA_WASM_DIR:-$RWA_ROOT/target/wasm32v1-none/release}"
+
   CONTRACTS=("rwa_token" "kyc_hook" "investor_registry" "dividend_distributor")
   declare -A DEPLOYED
 

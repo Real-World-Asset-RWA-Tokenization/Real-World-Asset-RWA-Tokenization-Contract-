@@ -57,7 +57,22 @@ Use conventional commits: `feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test
 
 ## PR checklist
 
-- [ ] `make check-all` is green
-- [ ] New behavior has tests
-- [ ] Docs updated if user-facing behavior changed
+Run the full local gate before opening a PR (mirrors CI exactly):
+
+- [ ] `cargo fmt --all --check` — formatting clean
+- [ ] `cargo clippy --workspace --all-targets -- -D warnings` — zero warnings
+- [ ] `cargo test --workspace` — 60 tests green; test snapshots must not drift
+- [ ] `cargo build --workspace --release --target wasm32v1-none` — WASM builds
+- [ ] `cargo llvm-cov --workspace --fail-under-lines 85` — coverage gate
+- [ ] `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps` — docs clean
+- [ ] `cd cli && npm run typecheck && npm run lint && npm run format:check`
+- [ ] `cd cli && npm test` (45 tests) and `npm run coverage` (thresholds in vitest.config.ts)
+- [ ] `./scripts/test-rwa-cli.sh` — 17 bash CLI checks green
+- [ ] `make shellcheck` — ShellCheck clean for all scripts
+- [ ] `docker build -t rwa-cli:ci .` — image builds
+- [ ] Or simply: `make check-all`
+- [ ] New behavior has tests; docs updated if user-facing behavior changed
 - [ ] No secrets or local paths committed
+
+> CI runs all of the above on every push/PR. Branch protection on `main` blocks
+> merges unless every job passes.
